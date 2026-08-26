@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "MCP Web Bridge",
+  "version": "0.1.0",
+  "description": "Puente local MCP para Gemini Web",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1:37891/*", "https://gemini.google.com/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

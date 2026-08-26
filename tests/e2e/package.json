@@ -1,0 +1,14 @@
+{
+  "name": "@mcp-web-bridge/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.42.1",
+    "typescript": "^5.7.3",
+    "@types/node": "^22.0.0"
+  }
+}
