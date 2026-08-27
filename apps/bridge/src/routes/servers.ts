@@ -1,11 +1,17 @@
 import { Hono } from 'hono';
 import { mcpService } from '../services/mcp.js';
-import { ToolCallRequestSchema } from '@mcp-web-bridge/protocol';
+import { confirmationService } from '../services/confirmation.js';
+import {
+  ToolCallRequestSchema,
+  ToolCallResponse,
+  ConfirmationActionRequestSchema,
+} from '@mcp-web-bridge/protocol';
 import { ResultNormalizer, PolicyEngine } from '@mcp-web-bridge/core';
+import crypto from 'crypto';
 
 export const serversRouter = new Hono();
 const normalizer = new ResultNormalizer();
-const policyEngine = new PolicyEngine(); // Use default policy (fail closed)
+const policyEngine = new PolicyEngine();
 
 serversRouter.get('/servers', (c) => {
   const states = mcpService.getAllServers();
@@ -19,6 +25,32 @@ serversRouter.get('/servers', (c) => {
   return c.json({ servers });
 });
 
+serversRouter.post('/tools/confirm', async (c) => {
+  try {
+    const body = await c.req.json();
+    const parsed = ConfirmationActionRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ status: 'error', error: 'Invalid confirmation format' }, 400);
+    }
+
+    const { confirmationId, action } = parsed.data;
+    let success = false;
+    if (action === 'approve') {
+      success = confirmationService.approveConfirmation(confirmationId);
+    } else {
+      success = confirmationService.cancelConfirmation(confirmationId);
+    }
+
+    if (success) {
+      return c.json({ status: 'ok' });
+    } else {
+      return c.json({ status: 'error', error: 'Invalid or expired confirmation' }, 403);
+    }
+  } catch (e) {
+    return c.json({ status: 'error', error: 'Bad Request' }, 400);
+  }
+});
+
 serversRouter.post('/tools/call', async (c) => {
   try {
     const body = await c.req.json();
@@ -28,15 +60,43 @@ serversRouter.post('/tools/call', async (c) => {
       return c.json({ status: 'error', error: 'Invalid tool call request format' }, 400);
     }
 
-    const { serverName, toolName, arguments: args } = parsed.data;
+    const { serverName, toolName, arguments: args, confirmationId } = parsed.data;
+    const callId = parsed.data.callId || crypto.randomUUID();
 
-    // Evaluate policy before execution
-    // In a full implementation, we'd fetch the tool's annotations from the connected MCP client's schema.
-    // Assuming worst case (confirm) for now if annotations aren't available locally.
-    const action = policyEngine.evaluate(toolName);
-    if (action === 'confirm') {
-      // Return a special status instructing the extension to ask for user confirmation
-      return c.json({ status: 'error', error: 'User confirmation required for this tool' }, 403);
+    // Check if we are trying to execute a confirmed call
+    if (confirmationId) {
+      const isAuthorized = confirmationService.consumeForExecution(
+        confirmationId,
+        callId,
+        serverName,
+        toolName,
+        args,
+      );
+      if (!isAuthorized) {
+        return c.json({ status: 'error', error: 'PermissionDenied' }, 403);
+      }
+    } else {
+      // Evaluate policy before execution
+      const action = policyEngine.evaluate(toolName, {}); // We should fetch tool schema annotations here
+      if (action === 'confirm') {
+        const isDestructive = false; // We would determine this from annotations
+        const cId = confirmationService.createPendingConfirmation(
+          callId,
+          serverName,
+          toolName,
+          args,
+          isDestructive,
+        );
+
+        const response: ToolCallResponse = {
+          status: 'requires_confirmation',
+          confirmationRequest: {
+            confirmationId: cId,
+            isDestructive,
+          },
+        };
+        return c.json(response, 403);
+      }
     }
 
     const mcpResult = await mcpService.callTool(serverName, toolName, args);

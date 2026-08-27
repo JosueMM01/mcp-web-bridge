@@ -3,6 +3,7 @@ import crypto from 'crypto';
 export class AuthService {
   private currentCode: string | null = null;
   private currentToken: string | null = null;
+  private codeExpiresAt: number = 0;
 
   // Expose these for testing ONLY. In a real app we'd keep them private.
   _getCurrentCode() {
@@ -14,15 +15,18 @@ export class AuthService {
 
   generatePairingCode(): string {
     // 6 digit code
-    this.currentCode = Math.floor(100000 + Math.random() * 900000).toString();
-    console.log(`[AUTH] Nuevo código de emparejamiento generado: ${this.currentCode}`);
+    this.currentCode = Math.floor(100000 + crypto.randomInt(900000)).toString();
+    this.codeExpiresAt = Date.now() + 5 * 60 * 1000; // 5 minutes expiration
+    // Masking the code in logs for security
+    console.log(`[AUTH] Nuevo código de emparejamiento generado: ******`);
     return this.currentCode;
   }
 
   verifyCodeAndGenerateToken(code: string): string | null {
-    if (this.currentCode && this.currentCode === code) {
+    if (this.currentCode && this.currentCode === code && Date.now() <= this.codeExpiresAt) {
       this.currentToken = crypto.randomBytes(32).toString('hex');
-      this.currentCode = null; // Consume code
+      this.currentCode = null; // Consume code (single use)
+      this.codeExpiresAt = 0;
       console.log(`[AUTH] Emparejamiento exitoso, token generado.`);
       return this.currentToken;
     }
@@ -30,7 +34,11 @@ export class AuthService {
   }
 
   validateToken(token: string): boolean {
-    return this.currentToken !== null && this.currentToken === token;
+    // Using constant time comparison to avoid timing attacks
+    if (!this.currentToken || !token || this.currentToken.length !== token.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(Buffer.from(this.currentToken), Buffer.from(token));
   }
 
   revokeToken(): void {
