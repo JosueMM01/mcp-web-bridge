@@ -18,8 +18,8 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "test:unit": "pnpm -r run test:unit",
-    "test:integration": "echo \"No integration tests defined\"",
-    "test:e2e": "pnpm --filter @mcp-web-bridge/e2e run test",
+    "test:integration": "vitest run -c apps/bridge/vitest.config.ts apps/bridge/tests/integration && vitest run packages/core/tests",
+    "test:e2e": "xvfb-run -a pnpm --filter @mcp-web-bridge/e2e run test",
     "check:csp": "pnpm --filter @mcp-web-bridge/extension run check:csp",
     "package:extension": "pnpm --filter @mcp-web-bridge/extension run package",
     "start:bridge": "pnpm --filter @mcp-web-bridge/bridge run start"

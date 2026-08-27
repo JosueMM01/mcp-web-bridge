@@ -1,7 +1,6 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'; // Fallback / alias for HTTP stream
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { SSEClientTransport } from '@modelcontextprotocol/client';
 
 export interface ServerConfig {
   transport: 'stdio' | 'streamable-http';
@@ -15,7 +14,7 @@ export interface McpServerState {
   transportType: 'stdio' | 'streamable-http';
   status: 'disconnected' | 'connecting' | 'connected' | 'error' | 'restarting';
   client: Client | null;
-  transport: Transport | null;
+  transport: any | null;
   lastError?: string;
   toolsCount: number;
 }
@@ -35,7 +34,7 @@ export class McpService {
     this.servers.set(name, state);
 
     try {
-      let transport: Transport;
+      let transport: any;
 
       if (config.transport === 'stdio') {
         if (!config.command) throw new Error('Missing command for stdio transport');
